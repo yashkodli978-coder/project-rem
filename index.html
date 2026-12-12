@@ -8,23 +8,47 @@
 </head>
 <body>
   <div class="app">
-    <header class="header">
-      <h1>Project REM</h1>
-      <span id="status">Ready (Phase 1)</span>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Project REM</h1>
+        <span id="connection-status" class="status online">Online • Ready</span>
+      </div>
+      <button id="settings-btn" class="ghost-btn" type="button">Settings</button>
     </header>
 
-    <main id="chat-box" class="chat-box">
-      <div class="msg rem">Namaste! Main Project REM ka shuruati screen hoon.</div>
+    <section id="settings-panel" class="settings-panel hidden">
+      <div class="setting-row">
+        <span>Compact Chat View</span>
+        <input id="compact-toggle" type="checkbox" />
+      </div>
+      <button id="clear-chat-btn" class="danger-btn" type="button">Clear Chat</button>
+    </section>
+
+    <section class="stage">
+      <div id="character-slot" class="character-slot">
+        <div class="avatar-ring">REM</div>
+        <div class="stage-info">
+          <strong id="rem-mood">Idle</strong>
+          <p>Character area ready (Phase 3 mein animation judegi)</p>
+        </div>
+      </div>
+    </section>
+
+    <main id="chat-box" class="chat-box" aria-live="polite">
+      <div class="msg rem">
+        <span class="sender">Rem</span>
+        <p>Main taiyaar hoon. Aaj kis baare mein baat karni hai?</p>
+      </div>
     </main>
 
     <form id="chat-form" class="input-bar">
       <input
         id="message-input"
         type="text"
-        placeholder="Yahan kuch likho..."
+        placeholder="Yahan message likho..."
         autocomplete="off"
       />
-      <button type="submit">Send</button>
+      <button id="send-btn" type="submit">Send</button>
     </form>
   </div>
 
