@@ -1,11 +1,31 @@
 const form = document.getElementById("chat-form");
 const input = document.getElementById("message-input");
 const chatBox = document.getElementById("chat-box");
+const characterSlot = document.getElementById("character-slot");
 const moodText = document.getElementById("rem-mood");
+const subtext = document.getElementById("rem-subtext");
 const settingsBtn = document.getElementById("settings-btn");
 const settingsPanel = document.getElementById("settings-panel");
 const compactToggle = document.getElementById("compact-toggle");
 const clearChatBtn = document.getElementById("clear-chat-btn");
+
+function setRemState(state) {
+  characterSlot.classList.remove("state-idle", "state-thinking", "state-speaking");
+
+  if (state === "thinking") {
+    characterSlot.classList.add("state-thinking");
+    moodText.textContent = "Thinking...";
+    subtext.textContent = "Tumhari baat samajh rahi hoon...";
+  } else if (state === "speaking") {
+    characterSlot.classList.add("state-speaking");
+    moodText.textContent = "Speaking";
+    subtext.textContent = "Jawaab de rahi hoon...";
+  } else {
+    characterSlot.classList.add("state-idle");
+    moodText.textContent = "Idle";
+    subtext.textContent = "Shant aur taiyaar • Tumhare message ka intezar";
+  }
+}
 
 function appendMessage(senderLabel, text, role) {
   const wrapper = document.createElement("div");
@@ -35,7 +55,7 @@ compactToggle.addEventListener("change", () => {
 clearChatBtn.addEventListener("click", () => {
   chatBox.innerHTML = "";
   appendMessage("Rem", "Chat clear kar di gayi hai. Nayi baat shuru karein!", "rem");
-  moodText.textContent = "Idle";
+  setRemState("idle");
 });
 
 form.addEventListener("submit", (event) => {
@@ -45,14 +65,18 @@ form.addEventListener("submit", (event) => {
 
   appendMessage("Tum", text, "user");
   input.value = "";
-  moodText.textContent = "Thinking...";
+  setRemState("thinking");
 
   setTimeout(() => {
+    setRemState("speaking");
     appendMessage(
       "Rem",
-      `UI test reply: "${text}" mil gaya. (AI response Phase 4 mein aayega)`,
+      `Animation test reply: "${text}" dekh liya. (Asli AI brain Phase 4 mein aayega)`,
       "rem"
     );
-    moodText.textContent = "Idle";
-  }, 350);
+
+    setTimeout(() => {
+      setRemState("idle");
+    }, 1100);
+  }, 750);
 });
