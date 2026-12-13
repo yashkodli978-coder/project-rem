@@ -9,19 +9,34 @@ const statusEl = document.getElementById("connection-status");
 
 const settingsBtn = document.getElementById("settings-btn");
 const settingsPanel = document.getElementById("settings-panel");
+const voiceToggle = document.getElementById("voice-toggle");
 const compactToggle = document.getElementById("compact-toggle");
 const apiKeyInput = document.getElementById("api-key-input");
 const saveKeyBtn = document.getElementById("save-key-btn");
 const clearChatBtn = document.getElementById("clear-chat-btn");
 
 const STORAGE_KEY = "project_rem_gemini_key";
+const VOICE_PREF_KEY = "project_rem_voice_enabled";
 const SYSTEM_INSTRUCTION =
-  "Tumhara naam Rem hai. Tum ek friendly, helpful aur natural AI companion ho. Hinglish ya user ki bhasha mein short, clear aur warm replies do.";
+  "Tumhara naam Rem hai. Tum ek friendly, helpful aur natural AI companion ho. Hinglish ya user ki bhasha mein short, clear aur warm replies do. Aawaaz mein padhne layak natural text likho; emojis ya symbols kam rakho.";
 
 let chatHistory = [];
+let fallbackSpeakTimer = null;
 
 function getApiKey() {
   return (localStorage.getItem(STORAGE_KEY) || "").trim();
+}
+
+function isVoiceEnabled() {
+  const saved = localStorage.getItem(VOICE_PREF_KEY);
+  return saved === null ? true : saved === "true";
+}
+
+function setVoiceEnabled(enabled) {
+  localStorage.setItem(VOICE_PREF_KEY, String(enabled));
+  if (!enabled && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
 }
 
 function updateStatus() {
@@ -32,22 +47,90 @@ function updateStatus() {
   }
 }
 
-function setRemState(state) {
+function setRemState(state, reactionNote = "") {
   characterSlot.classList.remove("state-idle", "state-thinking", "state-speaking");
 
   if (state === "thinking") {
     characterSlot.classList.add("state-thinking");
     moodText.textContent = "Thinking...";
-    subtext.textContent = "AI se jawaab laa rahi hoon...";
+    subtext.textContent = reactionNote || "AI se jawaab laa rahi hoon...";
   } else if (state === "speaking") {
     characterSlot.classList.add("state-speaking");
     moodText.textContent = "Speaking";
-    subtext.textContent = "Jawaab de rahi hoon...";
+    subtext.textContent = reactionNote || "Aawaaz mein jawaab de rahi hoon...";
   } else {
     characterSlot.classList.add("state-idle");
     moodText.textContent = "Idle";
-    subtext.textContent = "Shant aur taiyaar • Tumhare message ka intezar";
+    subtext.textContent = reactionNote || "Shant aur taiyaar • Tumhare message ka intezar";
   }
+}
+
+function cleanTextForSpeech(text) {
+  return text
+    .replace(/[*#_`~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function pickBestVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+
+  return (
+    voices.find((v) => /hi-IN|en-IN/i.test(v.lang) && /female|google|natural/i.test(v.name)) ||
+    voices.find((v) => /hi-IN|en-IN/i.test(v.lang)) ||
+    voices.find((v) => /female/i.test(v.name)) ||
+    voices[0]
+  );
+}
+
+function speakRemReply(rawText) {
+  clearTimeout(fallbackSpeakTimer);
+
+  const cleanText = cleanTextForSpeech(rawText);
+  const estimatedDuration = Math.min(8000, Math.max(1200, cleanText.length * 55));
+
+  if (!isVoiceEnabled() || !cleanText || !("speechSynthesis" in window)) {
+    fallbackSpeakTimer = setTimeout(() => {
+      setRemState("idle");
+    }, Math.min(2200, Math.max(900, cleanText.length * 25)));
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+
+  const utterance = new SpeechSynthesisUtterance(cleanText);
+  const selectedVoice = pickBestVoice();
+  if (selectedVoice) {
+    utterance.voice = selectedVoice;
+    utterance.lang = selectedVoice.lang;
+  } else {
+    utterance.lang = "hi-IN";
+  }
+
+  utterance.rate = 1.03;
+  utterance.pitch = 1.15;
+
+  let finished = false;
+  const finishSpeaking = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(fallbackSpeakTimer);
+    setRemState("idle");
+  };
+
+  utterance.onend = finishSpeaking;
+  utterance.onerror = finishSpeaking;
+
+  fallbackSpeakTimer = setTimeout(finishSpeaking, estimatedDuration + 1500);
+  window.speechSynthesis.speak(utterance);
+}
+
+if ("speechSynthesis" in window && typeof window.speechSynthesis.onvoiceschanged !== "undefined") {
+  window.speechSynthesis.onvoiceschanged = () => {
+    pickBestVoice();
+  };
 }
 
 function appendMessage(senderLabel, text, role) {
@@ -118,10 +201,15 @@ async function fetchRemReply(userMessage) {
 
 // Settings & Key handling
 apiKeyInput.value = getApiKey();
+voiceToggle.checked = isVoiceEnabled();
 updateStatus();
 
 settingsBtn.addEventListener("click", () => {
   settingsPanel.classList.toggle("hidden");
+});
+
+voiceToggle.addEventListener("change", () => {
+  setVoiceEnabled(voiceToggle.checked);
 });
 
 compactToggle.addEventListener("change", () => {
@@ -141,6 +229,10 @@ saveKeyBtn.addEventListener("click", () => {
 });
 
 clearChatBtn.addEventListener("click", () => {
+  clearTimeout(fallbackSpeakTimer);
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
   chatHistory = [];
   chatBox.innerHTML = "";
   appendMessage("Rem", "Chat aur memory clear kar di gayi hai. Nayi baat shuru karein!", "rem");
@@ -157,17 +249,13 @@ form.addEventListener("submit", async (event) => {
   input.value = "";
   input.disabled = true;
   sendBtn.disabled = true;
-  setRemState("thinking");
+  setRemState("thinking", "Soch rahi hoon • Reaction taiyaar kar rahi hoon...");
 
   try {
     const reply = await fetchRemReply(text);
-    setRemState("speaking");
     appendMessage("Rem", reply, "rem");
-
-    const speakDuration = Math.min(2200, Math.max(900, reply.length * 25));
-    setTimeout(() => {
-      setRemState("idle");
-    }, speakDuration);
+    setRemState("speaking", isVoiceEnabled() ? "Bolte hue jawaab de rahi hoon..." : "Audio off • Jawaab dikha rahi hoon...");
+    speakRemReply(reply);
   } catch (err) {
     appendMessage("Rem", `Error: ${err.message}`, "rem");
     setRemState("idle");
