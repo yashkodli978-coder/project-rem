@@ -89,8 +89,6 @@ function speakRemReply(rawText) {
   clearTimeout(fallbackSpeakTimer);
 
   const cleanText = cleanTextForSpeech(rawText);
-  const estimatedDuration = Math.min(8000, Math.max(1200, cleanText.length * 55));
-
   if (!isVoiceEnabled() || !cleanText || !("speechSynthesis" in window)) {
     fallbackSpeakTimer = setTimeout(() => {
       setRemState("idle");
@@ -98,34 +96,55 @@ function speakRemReply(rawText) {
     return;
   }
 
-  window.speechSynthesis.cancel();
+  try {
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+    }
 
-  const utterance = new SpeechSynthesisUtterance(cleanText);
-  const selectedVoice = pickBestVoice();
-  if (selectedVoice) {
-    utterance.voice = selectedVoice;
-    utterance.lang = selectedVoice.lang;
-  } else {
-    utterance.lang = "hi-IN";
-  }
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    const selectedVoice = pickBestVoice();
 
-  utterance.rate = 1.03;
-  utterance.pitch = 1.15;
+    if (selectedVoice) {
+      utterance.voice = selectedVoice;
+      utterance.lang = selectedVoice.lang;
+    } else {
+      utterance.lang = "hi-IN";
+    }
 
-  let finished = false;
-  const finishSpeaking = () => {
-    if (finished) return;
-    finished = true;
-    clearTimeout(fallbackSpeakTimer);
+    utterance.rate = 1.02;
+    utterance.pitch = 1.12;
+    utterance.volume = 1.0;
+
+    let finished = false;
+    const finishSpeaking = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(fallbackSpeakTimer);
+      setRemState("idle");
+    };
+
+    utterance.onstart = () => {
+      clearTimeout(fallbackSpeakTimer);
+      setRemState("speaking", "Aawaaz mein jawaab de rahi hoon...");
+      // Safety cap in case a browser never fires onend on long speech
+      fallbackSpeakTimer = setTimeout(finishSpeaking, 25000);
+    };
+
+    utterance.onend = finishSpeaking;
+    utterance.onerror = (e) => {
+      console.warn("TTS error:", e);
+      finishSpeaking();
+    };
+
+    // Wait up to 18s for TTS engine to start speaking before falling back to Idle
+    fallbackSpeakTimer = setTimeout(finishSpeaking, 18000);
+    window.speechSynthesis.speak(utterance);
+  } catch (err) {
+    console.warn("SpeechSynthesis failed:", err);
     setRemState("idle");
-  };
-
-  utterance.onend = finishSpeaking;
-  utterance.onerror = finishSpeaking;
-
-  fallbackSpeakTimer = setTimeout(finishSpeaking, estimatedDuration + 1500);
-  window.speechSynthesis.speak(utterance);
+  }
 }
+
 
 if ("speechSynthesis" in window && typeof window.speechSynthesis.onvoiceschanged !== "undefined") {
   window.speechSynthesis.onvoiceschanged = () => {
