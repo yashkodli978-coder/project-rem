@@ -268,15 +268,11 @@ saveKeyBtn.addEventListener("click", () => {
 
 clearChatBtn.addEventListener("click", () => {
   clearTimeout(fallbackSpeakTimer);
-    setRemState("thinking", "Soch rahi hoon • Reaction taiyaar kar rahi hoon...");
-    warmUpSpeechEngine();
-
-    try {
-      const reply = await fetchRemReply(text);
-      appendMessage("Rem", reply, "rem");
-      speakRemReply(reply);
-
-});
+    chatHistory = [];
+    chatBox.innerHTML = "";
+    appendMessage("Rem", "Chat aur memory clear kar di gayi hai.", "rem");
+    setRemState("idle");
+  });
 
 // Chat submit
 form.addEventListener("submit", async (event) => {
@@ -288,13 +284,14 @@ form.addEventListener("submit", async (event) => {
   input.value = "";
   input.disabled = true;
   sendBtn.disabled = true;
-  setRemState("thinking", "Soch rahi hoon • Reaction taiyaar kar rahi hoon...");
+    setRemState("thinking", "Soch rahi hoon • Reaction taiyaar kar rahi hoon...");
+    warmUpSpeechEngine();
 
-  try {
-    const reply = await fetchRemReply(text);
-    appendMessage("Rem", reply, "rem");
-    setRemState("speaking", isVoiceEnabled() ? "Bolte hue jawaab de rahi hoon..." : "Audio off • Jawaab dikha rahi hoon...");
-    speakRemReply(reply);
+    try {
+      const reply = await fetchRemReply(text);
+      appendMessage("Rem", reply, "rem");
+      speakRemReply(reply);
+
   } catch (err) {
     appendMessage("Rem", `Error: ${err.message}`, "rem");
     setRemState("idle");
