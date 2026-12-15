@@ -85,6 +85,13 @@ function pickBestVoice() {
   );
 }
 
+function warmUpSpeechEngine() {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.getVoices();
+  } catch (_) {}
+}
+
 function speakRemReply(rawText) {
   clearTimeout(fallbackSpeakTimer);
 
@@ -92,11 +99,13 @@ function speakRemReply(rawText) {
   if (!isVoiceEnabled() || !cleanText || !("speechSynthesis" in window)) {
     fallbackSpeakTimer = setTimeout(() => {
       setRemState("idle");
-    }, Math.min(2200, Math.max(900, cleanText.length * 25)));
+    }, Math.min(2000, Math.max(800, cleanText.length * 20)));
     return;
   }
 
   try {
+    warmUpSpeechEngine();
+
     if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
       window.speechSynthesis.cancel();
     }
@@ -111,11 +120,13 @@ function speakRemReply(rawText) {
       utterance.lang = "hi-IN";
     }
 
-    utterance.rate = 1.02;
-    utterance.pitch = 1.12;
+    utterance.rate = 1.05;
+    utterance.pitch = 1.15;
     utterance.volume = 1.0;
 
+    let started = false;
     let finished = false;
+
     const finishSpeaking = () => {
       if (finished) return;
       finished = true;
@@ -123,10 +134,14 @@ function speakRemReply(rawText) {
       setRemState("idle");
     };
 
+    // Jab tak audio start na ho, status mein "taiyaar ho rahi hai" dikhe
+    setRemState("speaking", "Aawaaz taiyaar ho rahi hai...");
+
     utterance.onstart = () => {
+      if (finished) return;
+      started = true;
       clearTimeout(fallbackSpeakTimer);
-      setRemState("speaking", "Aawaaz mein jawaab de rahi hoon...");
-      // Safety cap in case a browser never fires onend on long speech
+      setRemState("speaking", "Bolte hue jawaab de rahi hoon...");
       fallbackSpeakTimer = setTimeout(finishSpeaking, 25000);
     };
 
@@ -136,15 +151,19 @@ function speakRemReply(rawText) {
       finishSpeaking();
     };
 
-    // Wait up to 18s for TTS engine to start speaking before falling back to Idle
-    fallbackSpeakTimer = setTimeout(finishSpeaking, 18000);
+    // Agar 15s mein bhi engine start na kare to stuck na rahe, idle ho jaye
+    fallbackSpeakTimer = setTimeout(() => {
+      if (!started) {
+        finishSpeaking();
+      }
+    }, 15000);
+
     window.speechSynthesis.speak(utterance);
   } catch (err) {
     console.warn("SpeechSynthesis failed:", err);
     setRemState("idle");
   }
 }
-
 
 if ("speechSynthesis" in window && typeof window.speechSynthesis.onvoiceschanged !== "undefined") {
   window.speechSynthesis.onvoiceschanged = () => {
@@ -249,13 +268,14 @@ saveKeyBtn.addEventListener("click", () => {
 
 clearChatBtn.addEventListener("click", () => {
   clearTimeout(fallbackSpeakTimer);
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
-  chatHistory = [];
-  chatBox.innerHTML = "";
-  appendMessage("Rem", "Chat aur memory clear kar di gayi hai. Nayi baat shuru karein!", "rem");
-  setRemState("idle");
+    setRemState("thinking", "Soch rahi hoon • Reaction taiyaar kar rahi hoon...");
+    warmUpSpeechEngine();
+
+    try {
+      const reply = await fetchRemReply(text);
+      appendMessage("Rem", reply, "rem");
+      speakRemReply(reply);
+
 });
 
 // Chat submit
