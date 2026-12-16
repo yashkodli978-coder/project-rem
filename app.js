@@ -189,9 +189,11 @@ function appendMessage(senderLabel, text, role) {
 }
 
 async function fetchRemReply(userMessage) {
-  const apiKey = getApiKey();
+  const apiKey = getApiKey().trim();
   if (!apiKey) {
-    throw new Error("Pehle Settings mein jaakar Gemini API Key save karo.");
+    throw new Error(
+      "API key set nahi hai. Upar Settings mein apni Gemini API key save karo."
+    );
   }
 
   chatHistory.push({
@@ -201,32 +203,52 @@ async function fetchRemReply(userMessage) {
 
   const recentHistory = chatHistory.slice(-12);
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_INSTRUCTION }]
+  let response;
+  try {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
         },
-        contents: recentHistory
-      })
-    }
-  );
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: SYSTEM_INSTRUCTION }]
+          },
+          contents: recentHistory
+        })
+      }
+    );
+  } catch (_) {
+    chatHistory.pop();
+    throw new Error(
+      "Network error aaya hai. Apna internet connection check karke dobara try karo."
+    );
+  }
 
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
     chatHistory.pop();
-    const errMsg = data?.error?.message || `API Error (${response.status})`;
-    throw new Error(errMsg);
+    const rawErr = data?.error?.message || "";
+    if (response.status === 400 || /api key/i.test(rawErr)) {
+      throw new Error(
+        "API key valid nahi lag rahi. Settings mein jaakar key check karo."
+      );
+    }
+    if (response.status === 429 || /quota|resource_exhausted/i.test(rawErr)) {
+      throw new Error(
+        "API quota/limit reach ho gayi hai. Thodi der baad dobara try karo."
+      );
+    }
+    throw new Error(
+      rawErr || "Server se sahi jawaab nahi mil paya. Thodi der baad try karo."
+    );
   }
 
   const replyText =
-    data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
+    data?.candidates?.[0]?.content?.parts?.[0]?.text ||
     "Koi jawaab nahi mil paya, thodi der baad try karo.";
 
   chatHistory.push({
@@ -236,6 +258,7 @@ async function fetchRemReply(userMessage) {
 
   return replyText;
 }
+
 
 // Settings & Key handling
 apiKeyInput.value = getApiKey();
